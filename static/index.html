@@ -380,6 +380,24 @@ async function loadStats(days = 30) {
 async function loadSettings() {
   state.settings = await api('/api/settings');
   render();
+  if (state.settings.has_gemini_api_key) loadGeminiModels(true);
+}
+
+async function loadGeminiModels(silent = false) {
+  try {
+    const r = await api('/api/models/gemini');
+    const sel = document.getElementById('cfg_gemini_model');
+    if (!sel) return;
+    const current = (state.settings && state.settings.gemini_model) || r.current || '';
+    const list = Array.isArray(r.models) ? r.models.slice() : [];
+    if (current && !list.includes(current)) list.unshift(current);
+    sel.innerHTML = list.map(m =>
+      `<option value="${escapeHtml(m)}" ${m === current ? 'selected' : ''}>${escapeHtml(m)}</option>`
+    ).join('');
+    if (!silent) toast(`✅ ${list.length} modelos cargados`);
+  } catch (err) {
+    if (!silent) toast(`❌ No se pudieron cargar modelos: ${err.message}`);
+  }
 }
 
 document.getElementById('chkAuto').addEventListener('change', async (e) => {
@@ -698,7 +716,12 @@ function renderSettings() {
         </div>
         <div class="field">
           <label>Modelo Gemini</label>
-          <input type="text" id="cfg_gemini_model" value="${escapeHtml(s.gemini_model)}" />
+          <div class="field-row">
+            <select id="cfg_gemini_model" style="flex:1;min-width:0">
+              <option value="${escapeHtml(s.gemini_model)}" selected>${escapeHtml(s.gemini_model)}</option>
+            </select>
+            <button class="btn btn-ghost btn-sm" type="button" onclick="loadGeminiModels()" title="Cargar modelos desde Gemini API">↻</button>
+          </div>
         </div>
       </div>
 

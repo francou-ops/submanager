@@ -68,6 +68,7 @@ func main() {
 	mux.HandleFunc("GET /api/settings", handleGetSettings)
 	mux.HandleFunc("POST /api/settings", handleSaveSettings)
 	mux.HandleFunc("POST /api/settings/test/{kind}", handleTestConn)
+	mux.HandleFunc("GET /api/models/gemini", handleListGeminiModels)
 	mux.HandleFunc("GET /api/stats", handleStats)
 	mux.HandleFunc("GET /api/library", handleLibrary)
 	mux.HandleFunc("POST /api/rescan", handleRescan)
@@ -491,6 +492,15 @@ func handleTestConn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, res)
+}
+
+func handleListGeminiModels(w http.ResponseWriter, _ *http.Request) {
+	models, err := translator.ListGeminiModels(store.Get("gemini_api_key"))
+	if err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"models": models, "current": store.Get("gemini_model")})
 }
 
 func handleStats(w http.ResponseWriter, r *http.Request) {

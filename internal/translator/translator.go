@@ -590,6 +590,50 @@ func TestProvider(provider, baseURL, apiKey, model string) (map[string]any, erro
 	}
 }
 
+func ListGeminiModels(apiKey string) ([]string, error) {
+	if apiKey == "" {
+		return nil, errors.New("falta API key de Gemini")
+	}
+	cli := &http.Client{Timeout: 15 * time.Second}
+	req, _ := http.NewRequest(http.MethodGet, geminiBase+"?pageSize=100", nil)
+	req.Header.Set("x-goog-api-key", apiKey)
+	resp, err := cli.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
+	var parsed struct {
+		Models []struct {
+			Name                       string   `json:"name"`
+			SupportedGenerationMethods []string `json:"supportedGenerationMethods"`
+		} `json:"models"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&parsed); err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, m := range parsed.Models {
+		ok := false
+		for _, method := range m.SupportedGenerationMethods {
+			if method == "generateContent" {
+				ok = true
+				break
+			}
+		}
+		if !ok {
+			continue
+		}
+		name := strings.TrimPrefix(m.Name, "models/")
+		if strings.HasPrefix(name, "gemini-") {
+			out = append(out, name)
+		}
+	}
+	return out, nil
+}
+
 func powInt(base, exp int) int {
 	r := 1
 	for i := 0; i < exp; i++ {
