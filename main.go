@@ -29,9 +29,13 @@ var staticFS embed.FS
 
 var (
 	store       *config.Store
-	workerMu    sync.Mutex
-	workerState = "Idle"
-	workerItem  = ""
+	workerMu      sync.Mutex
+	workerState   = "Idle"
+	workerItem    = ""
+	workerDone    = 0
+	workerTotal   = 0
+	workerLastSrc = ""
+	workerLastTr  = ""
 
 	libMu   sync.Mutex
 	libTS   time.Time
@@ -363,8 +367,12 @@ func handleStatus(w http.ResponseWriter, _ *http.Request) {
 	_ = store.DB.QueryRow("SELECT COUNT(*) FROM jobs WHERE status IN ('queued','extracting','translating')").Scan(&q)
 	paused, pUntil, pReason, pIn := getPauseInfo()
 	workerMu.Lock()
-	st, cur := workerState, workerItem
+	st, cur, wDone, wTot, wSrc, wTr := workerState, workerItem, workerDone, workerTotal, workerLastSrc, workerLastTr
 	workerMu.Unlock()
+	wPct := 0
+	if wTot > 0 {
+		wPct = wDone * 100 / wTot
+	}
 	counts := lib["counts"].(map[string]int)
 	model := store.Get("gemini_model")
 	if store.Get("translation_provider") == "openai" {
@@ -376,6 +384,7 @@ func handleStatus(w http.ResponseWriter, _ *http.Request) {
 		"auto_mode": store.GetBool("auto_mode"), "delete_source_after": store.GetBool("delete_source_after"),
 		"daily_limit": store.GetInt("daily_limit", 40), "translated_today": translatedToday(),
 		"state": st, "current_item": cur, "queue_size": q,
+		"progress": map[string]any{"done": wDone, "total": wTot, "pct": wPct, "last_source": wSrc, "last_target": wTr},
 		"model": model, "provider": store.Get("translation_provider"), "target_lang": store.Get("target_lang"),
 		"gemini_configured": store.ProviderConfigured(),
 		"sources":           lib["sources"], "catalog_errors": lib["catalog_errors"],
@@ -810,7 +819,7 @@ func processJob(id int64, mediaType int, title, vpath string, streamIdx sql.Null
 	started := time.Now()
 	defer func() {
 		workerMu.Lock()
-		workerState, workerItem = "Idle", ""
+		workerState, workerItem, workerDone, workerTotal, workerLastSrc, workerLastTr = "Idle", "", 0, 0, "", ""
 		workerMu.Unlock()
 		invalidateLib()
 	}()
@@ -924,7 +933,7 @@ func processJob(id int64, mediaType int, title, vpath string, streamIdx sql.Null
 	_, _ = store.DB.Exec("UPDATE jobs SET status='translating', source_lines=?, model=?, message=?, updated_at=? WHERE id=?", srcLines, cfg.ActiveModel(), fmt.Sprintf("Traduciendo %d bloques…", srcLines), config.NowStr(), id)
 
 	last := -1
-	res, err := translator.TranslateFile(context.Background(), subPath, targetPath, sLang, cfg, store.DataDir, id, func(done, total int) {
+	res, err := translator.TranslateFile(context.Background(), subPath, targetPath, sLang, cfg, store.DataDir, id, func(done, total int, lastSrc, lastTr string) {
 		pct := 0
 		if total > 0 {
 			pct = done * 100 / total
@@ -932,6 +941,10 @@ func processJob(id int64, mediaType int, title, vpath string, streamIdx sql.Null
 		workerMu.Lock()
 		workerState = "Traduciendo"
 		workerItem = fmt.Sprintf("%s (%d/%d · %d%%)", title, done, total, pct)
+		workerDone, workerTotal = done, total
+		if lastSrc != "" {
+			workerLastSrc, workerLastTr = lastSrc, lastTr
+		}
 		workerMu.Unlock()
 		if done == total || last == -1 || done-last >= 20 {
 			last = done

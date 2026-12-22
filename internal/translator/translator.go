@@ -377,7 +377,7 @@ func callLibreTranslate(ctx context.Context, cli *http.Client, cfg Config, items
 	return res, nil
 }
 
-func TranslateFile(ctx context.Context, srcPath, dstPath, sourceLang string, cfg Config, dataDir string, jobID int64, onProgress func(done, total int)) (*Result, error) {
+func TranslateFile(ctx context.Context, srcPath, dstPath, sourceLang string, cfg Config, dataDir string, jobID int64, onProgress func(done, total int, lastSrc, lastTr string)) (*Result, error) {
 	if !cfg.HasKey() {
 		return nil, errors.New("falta configurar el proveedor de traducción en Configuración")
 	}
@@ -405,7 +405,7 @@ func TranslateFile(ctx context.Context, srcPath, dstPath, sourceLang string, cfg
 	cli := &http.Client{Timeout: timeout}
 	stats := &Result{TotalLines: total, Model: cfg.ActiveModel()}
 	if onProgress != nil {
-		onProgress(len(tr), total)
+		onProgress(len(tr), total, "", "")
 	}
 
 	var runChunk func(chunk []ass.Entry) error
@@ -493,7 +493,13 @@ func TranslateFile(ctx context.Context, srcPath, dstPath, sourceLang string, cfg
 		stats.Batches++
 		SaveCheckpoint(dataDir, jobID, parsed.RawSHA, tr)
 		if onProgress != nil {
-			onProgress(len(tr), total)
+			var ls, lt string
+			if len(chunk) > 0 {
+				lastEntry := chunk[len(chunk)-1]
+				ls = lastEntry.Text
+				lt = resolved[lastEntry.ID]
+			}
+			onProgress(len(tr), total, ls, lt)
 		}
 		return nil
 	}
