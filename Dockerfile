@@ -1,24 +1,17 @@
-FROM python:3.12-slim
+FROM golang:1.23-alpine AS builder
+WORKDIR /src
+COPY go.mod ./
+RUN go mod download || true
+COPY . .
+RUN go mod tidy && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o /out/submanager .
 
-RUN apt-get update && \
-    apt-get install -y --no-install-recommends ffmpeg util-linux && \
-    rm -rf /var/lib/apt/lists/*
-
-WORKDIR /app
-
-COPY requirements.txt /app/requirements.txt
-RUN pip install --no-cache-dir -r /app/requirements.txt
-
-COPY app /app/app
-
+FROM alpine:3.21
+RUN apk add --no-cache ffmpeg util-linux ca-certificates tzdata
+COPY --from=builder /out/submanager /usr/local/bin/submanager
 ENV DATA_DIR=/app/data \
     MEDIA_ROOT=/data \
-    TARGET_LANG=es-MX \
-    PYTHONUNBUFFERED=1
-
+    TARGET_LANG=es-MX
 EXPOSE 9877
-
 HEALTHCHECK --interval=60s --timeout=5s --retries=3 --start-period=15s \
-  CMD python -c "from urllib.request import urlopen; urlopen('http://127.0.0.1:9877/health', timeout=3).close()"
-
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "9877"]
+  CMD wget -qO- http://127.0.0.1:9877/health >/dev/null || exit 1
+ENTRYPOINT ["/usr/local/bin/submanager"]

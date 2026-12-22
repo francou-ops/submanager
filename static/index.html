@@ -1,0 +1,846 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>SubManager · Traductor de Subtítulos</title>
+<style>
+  :root {
+    --bg: #111111;
+    --card: #1c1c1c;
+    --card2: #242424;
+    --border: #2e2e2e;
+    --text: #e8e8e8;
+    --muted: #9e9e9e;
+    --accent: #03a9f4;
+    --accent-dim: rgba(3, 169, 244, 0.16);
+    --green: #4caf50;
+    --green-dim: rgba(76, 175, 80, 0.16);
+    --amber: #ff9800;
+    --amber-dim: rgba(255, 152, 0, 0.16);
+    --red: #f44336;
+    --red-dim: rgba(244, 67, 54, 0.16);
+    --radius: 12px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 14px;
+    line-height: 1.45;
+  }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 14px; }
+  .header {
+    display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;
+    background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px;
+    margin-bottom: 12px;
+  }
+  .title-box h1 { margin: 0; font-size: 18px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+  .title-box .sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .stats { display: flex; flex-wrap: wrap; gap: 8px; }
+  .stat {
+    background: var(--card2); border: 1px solid var(--border); border-radius: 10px;
+    padding: 7px 12px; min-width: 96px;
+  }
+  .stat .lbl { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .4px; }
+  .stat .val { font-size: 16px; font-weight: 700; margin-top: 2px; }
+
+  .banner {
+    display: none; border-radius: var(--radius); padding: 10px 14px; margin-bottom: 12px;
+    align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  }
+  .banner-amber { background: var(--amber-dim); border: 1px solid var(--amber); color: var(--amber); }
+  .banner-blue { background: var(--accent-dim); border: 1px solid var(--accent); color: var(--accent); }
+
+  .controls {
+    display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;
+    background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 16px;
+    margin-bottom: 12px;
+  }
+  .ctrl-group { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  .toggle-lbl { display: flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; font-size: 13px; }
+  .switch { position: relative; width: 40px; height: 22px; display: inline-block; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .slider { position: absolute; inset: 0; background: #3a3a3a; border-radius: 22px; transition: .2s; }
+  .slider:before {
+    content: ""; position: absolute; width: 16px; height: 16px; left: 3px; top: 3px;
+    background: #fff; border-radius: 50%; transition: .2s;
+  }
+  .switch input:checked + .slider { background: var(--accent); }
+  .switch input:checked + .slider:before { transform: translateX(18px); }
+
+  input[type="number"], input[type="text"], input[type="password"], select, textarea {
+    background: var(--card2); color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 7px 10px; font-size: 13px; outline: none; font-family: inherit;
+  }
+  input[type="number"] { width: 84px; }
+  textarea { width: 100%; min-height: 82px; resize: vertical; }
+  input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+
+  .btn {
+    background: var(--accent); color: #000; border: none; border-radius: 8px;
+    padding: 7px 12px; font-size: 12px; font-weight: 600; cursor: pointer; transition: .15s;
+  }
+  .btn:hover { filter: brightness(1.1); }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .btn-ghost { background: var(--card2); color: var(--text); border: 1px solid var(--border); }
+  .btn-ghost:hover { border-color: var(--accent); color: var(--accent); }
+  .btn-danger { background: var(--red-dim); color: var(--red); border: 1px solid rgba(244,67,54,.35); }
+  .btn-sm { padding: 5px 10px; font-size: 12px; }
+
+  .tabs { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+  .tab-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tab {
+    background: var(--card); color: var(--muted); border: 1px solid var(--border);
+    border-radius: 9px; padding: 8px 13px; font-weight: 600; cursor: pointer; font-size: 13px;
+  }
+  .tab.active { background: var(--accent-dim); color: var(--accent); border-color: var(--accent); }
+
+  .pill {
+    display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px;
+    border-radius: 99px; font-size: 11px; font-weight: 600;
+  }
+  .pill-miss { background: var(--amber-dim); color: var(--amber); }
+  .pill-done { background: var(--green-dim); color: var(--green); }
+  .pill-work { background: var(--accent-dim); color: var(--accent); }
+  .pill-err { background: var(--red-dim); color: var(--red); }
+  .pill-muted { background: #2c2c2c; color: var(--muted); }
+
+  .card {
+    background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+    margin-bottom: 10px; overflow: hidden;
+  }
+  .card-pad { padding: 14px 16px; }
+  .card-pad h3 { margin: 0 0 10px 0; font-size: 15px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .show-head {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 12px 14px; cursor: pointer; user-select: none;
+  }
+  .show-head:hover { background: var(--card2); }
+  .show-title { font-weight: 600; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+  .season-block { border-top: 1px solid var(--border); padding: 10px 14px; background: #171717; }
+  .season-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+  .ep-row {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 7px 10px; border-radius: 8px; background: var(--card); border: 1px solid var(--border); margin-bottom: 6px;
+  }
+  .ep-info { display: flex; align-items: center; gap: 8px; min-width: 200px; flex: 1; flex-wrap: wrap; }
+  .ep-num { color: var(--muted); font-weight: 700; min-width: 28px; }
+  .ep-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .track-sel { max-width: 240px; font-size: 12px; padding: 4px 8px; }
+  .empty { text-align: center; color: var(--muted); padding: 28px; }
+
+  .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 12px; }
+  .kpi { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 14px; }
+  .kpi .lbl { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .4px; }
+  .kpi .val { font-size: 22px; font-weight: 700; margin-top: 4px; }
+  .kpi .sub { color: var(--muted); font-size: 11px; margin-top: 2px; }
+
+  .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
+  .field { display: flex; flex-direction: column; gap: 5px; }
+  .field label { font-size: 12px; color: var(--muted); font-weight: 600; }
+  .field-row { display: flex; gap: 8px; align-items: center; }
+  .field-row input { flex: 1; min-width: 0; }
+  .hint { font-size: 11px; color: var(--muted); }
+  .two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+  .bar-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; font-size: 13px; }
+  .bar-track { flex: 1; height: 8px; background: var(--card2); border-radius: 99px; overflow: hidden; }
+  .bar-fill { height: 100%; background: var(--accent); border-radius: 99px; }
+
+  .chart-wrap { width: 100%; overflow-x: auto; }
+  .toast {
+    position: fixed; bottom: 16px; right: 16px; background: var(--card2); color: var(--text);
+    border: 1px solid var(--accent); border-radius: 10px; padding: 10px 14px; font-size: 13px;
+    box-shadow: 0 8px 24px rgba(0,0,0,.5); z-index: 999; display: none;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="header">
+    <div class="title-box">
+      <h1>🎬 SubManager <span id="statePill" class="pill pill-muted">Idle</span></h1>
+      <div class="sub" id="currentItem">Gemini directo · Sin Lingarr</div>
+    </div>
+    <div class="stats">
+      <div class="stat"><div class="lbl">Pendientes</div><div class="val" id="stPending">-</div></div>
+      <div class="stat"><div class="lbl">Hoy</div><div class="val" id="stToday">-</div></div>
+      <div class="stat"><div class="lbl">En cola</div><div class="val" id="stQueue">-</div></div>
+    </div>
+  </div>
+
+  <div id="setupBanner" class="banner banner-blue">
+    <span>⚙️ Configura tu API key de Gemini (y opcionalmente Sonarr/Radarr) para empezar a traducir.</span>
+    <button class="btn btn-sm" onclick="setTab('settings')">Ir a Configuración</button>
+  </div>
+
+  <div id="pauseBanner" class="banner banner-amber">
+    <span id="pauseText">⏸ Pausado por límite de cuota de Gemini</span>
+    <button class="btn btn-sm" style="background:var(--amber);color:#000" onclick="resumeQueue()">▶ Reanudar ahora</button>
+  </div>
+
+  <div class="controls">
+    <div class="ctrl-group">
+      <label class="toggle-lbl">
+        <span class="switch"><input type="checkbox" id="chkAuto"><span class="slider"></span></span>
+        <span><strong>Automático</strong></span>
+      </label>
+      <label class="toggle-lbl">
+        <span class="switch"><input type="checkbox" id="chkDelete"><span class="slider"></span></span>
+        <span>Borrar origen al terminar</span>
+      </label>
+      <label class="toggle-lbl">
+        <span>Tope diario:</span>
+        <input type="number" id="inpLimit" min="1" max="500" value="40" />
+        <button class="btn btn-ghost btn-sm" onclick="saveQuickLimit()">Guardar</button>
+      </label>
+    </div>
+    <div class="ctrl-group">
+      <button class="btn btn-ghost btn-sm" id="btnRescan" onclick="rescan()">↻ Reescanear</button>
+    </div>
+  </div>
+
+  <div class="tabs">
+    <div class="tab-btns">
+      <button class="tab active" data-tab="anime" onclick="setTab('anime')">Anime <span id="cntAnime"></span></button>
+      <button class="tab" data-tab="series" onclick="setTab('series')">Series <span id="cntSeries"></span></button>
+      <button class="tab" data-tab="movies" onclick="setTab('movies')">Películas <span id="cntMovies"></span></button>
+      <button class="tab" data-tab="jobs" onclick="setTab('jobs')">Cola / Historial</button>
+      <button class="tab" data-tab="stats" onclick="setTab('stats')">Estadísticas</button>
+      <button class="tab" data-tab="settings" onclick="setTab('settings')">Configuración</button>
+    </div>
+    <div class="ctrl-group" id="filterBar">
+      <label class="toggle-lbl" style="font-size:12px">
+        <input type="checkbox" id="chkOnlyMissing" checked onchange="render()" /> Solo faltantes
+      </label>
+      <input type="text" id="inpSearch" placeholder="Buscar..." oninput="render()" />
+    </div>
+  </div>
+
+  <div id="content"><div class="empty">Cargando biblioteca...</div></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+let state = {
+  tab: 'anime',
+  lib: null,
+  jobs: [],
+  stats: null,
+  statsDays: 30,
+  settings: null,
+  openShows: {},
+  selectedTracks: {},
+};
+let libraryError = false;
+let libraryState = '';
+const countFormat = new Intl.NumberFormat('es-CL');
+const htmlEntities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, ch => htmlEntities[ch]);
+}
+
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.style.display = 'block';
+  clearTimeout(window._t);
+  window._t = setTimeout(() => t.style.display = 'none', 3400);
+}
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, { headers: { 'Content-Type': 'application/json' }, ...opts });
+  if (!r.ok) {
+    const failure = await r.json().catch(() => ({}));
+    throw new Error(typeof failure.detail === 'string' ? failure.detail : `Error HTTP ${r.status}`);
+  }
+  return r.json();
+}
+
+function setTab(t) {
+  state.tab = t;
+  document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.tab === t));
+  document.getElementById('filterBar').style.display = ['anime', 'series', 'movies'].includes(t) ? 'flex' : 'none';
+  if (t === 'jobs') loadJobs().catch(e => toast(e.message));
+  else if (t === 'stats') loadStats(state.statsDays).catch(e => toast(e.message));
+  else if (t === 'settings') loadSettings().catch(e => toast(e.message));
+  else render();
+}
+
+async function loadStatus() {
+  const s = await api('/api/status');
+  document.getElementById('stPending').textContent = s.pending_total;
+  document.getElementById('stToday').textContent = `${s.translated_today} / ${s.daily_limit}`;
+  document.getElementById('stQueue').textContent = s.queue_size;
+  document.getElementById('cntAnime').textContent = s.pending_anime ? `(${s.pending_anime})` : '';
+  document.getElementById('cntSeries').textContent = s.pending_series ? `(${s.pending_series})` : '';
+  document.getElementById('cntMovies').textContent = s.pending_movies ? `(${s.pending_movies})` : '';
+  document.getElementById('chkAuto').checked = s.auto_mode;
+  document.getElementById('chkDelete').checked = s.delete_source_after;
+  if (document.activeElement.id !== 'inpLimit') document.getElementById('inpLimit').value = s.daily_limit;
+
+  const pill = document.getElementById('statePill');
+  pill.textContent = s.state;
+  pill.className = 'pill ' + (s.paused ? 'pill-miss' : (s.state === 'Idle' ? 'pill-muted' : 'pill-work'));
+  const srcInfo = s.sources ? ` · Catálogo: ${s.sources.shows || 'fs'}/${s.sources.movies || 'fs'}` : '';
+  document.getElementById('currentItem').textContent = s.current_item
+    ? (s.paused ? s.current_item : `En proceso: ${s.current_item}`)
+    : `${s.model} → ${s.target_lang}${srcInfo}`;
+
+  document.getElementById('setupBanner').style.display = s.gemini_configured ? 'none' : 'flex';
+  const pb = document.getElementById('pauseBanner');
+  if (s.paused) {
+    pb.style.display = 'flex';
+    document.getElementById('pauseText').textContent = `⏸ ${s.pause_reason} · Reanuda en ${s.resume_in} (${s.paused_until})`;
+  } else {
+    pb.style.display = 'none';
+  }
+  return s;
+}
+
+async function resumeQueue() {
+  await api('/api/queue/resume', { method: 'POST' });
+  toast('Cola reanudada');
+  loadStatus();
+}
+
+async function loadLibrary(force = false) {
+  state.lib = await api('/api/library' + (force ? '?force=true' : ''));
+  libraryError = false;
+  if (['anime', 'series', 'movies'].includes(state.tab)) render();
+}
+
+async function loadJobs() {
+  state.jobs = await api('/api/jobs?limit=60');
+  render();
+}
+
+async function loadStats(days = 30) {
+  state.statsDays = days;
+  state.stats = await api(`/api/stats?days=${days}`);
+  render();
+}
+
+async function loadSettings() {
+  state.settings = await api('/api/settings');
+  render();
+}
+
+document.getElementById('chkAuto').addEventListener('change', async (e) => {
+  await api('/api/mode', { method: 'POST', body: JSON.stringify({ auto_mode: e.target.checked }) });
+  toast(e.target.checked ? 'Modo Automático ACTIVADO' : 'Modo Manual ACTIVADO');
+  loadStatus();
+});
+
+document.getElementById('chkDelete').addEventListener('change', async (e) => {
+  await api('/api/settings', { method: 'POST', body: JSON.stringify({ delete_source_after: e.target.checked }) });
+  toast(e.target.checked ? 'Se borrará el origen al confirmar traducción' : 'Se conservará el archivo origen');
+});
+
+async function saveQuickLimit() {
+  const lim = parseInt(document.getElementById('inpLimit').value, 10) || 40;
+  await api('/api/settings', { method: 'POST', body: JSON.stringify({ daily_limit: lim }) });
+  toast(`Tope diario guardado: ${lim}`);
+  loadStatus();
+}
+
+async function rescan() {
+  const b = document.getElementById('btnRescan');
+  b.disabled = true; b.textContent = 'Escaneando...';
+  try {
+    const r = await api('/api/rescan', { method: 'POST' });
+    await Promise.all([loadStatus(), loadLibrary(false)]);
+    if (r.catalog_errors && r.catalog_errors.length) toast('Aviso catálogo: ' + r.catalog_errors.join(' | '));
+    else toast('Biblioteca actualizada');
+  } finally {
+    b.disabled = false; b.textContent = '↻ Reescanear';
+  }
+}
+
+async function translateEp(id) {
+  const sIdx = state.selectedTracks['ep_' + id];
+  const body = sIdx !== undefined ? { stream_index: Number(sIdx) } : {};
+  const r = await api(`/api/translate/episode/${id}`, { method: 'POST', body: JSON.stringify(body) });
+  toast(r.already_queued ? 'Ya estaba en cola' : 'Episodio añadido a la cola');
+  loadStatus(); loadLibrary(false);
+}
+
+async function translateSeason(showId, seasonNum) {
+  const r = await api(`/api/translate/season/${showId}/${seasonNum}`, { method: 'POST' });
+  toast(`Se encolaron ${r.queued} capítulos`);
+  loadStatus(); loadLibrary(false);
+}
+
+async function translateShow(showId) {
+  const r = await api(`/api/translate/show/${showId}`, { method: 'POST' });
+  toast(`Se encolaron ${r.queued} capítulos`);
+  loadStatus(); loadLibrary(false);
+}
+
+async function translateMovie(id) {
+  const sIdx = state.selectedTracks['mv_' + id];
+  const body = sIdx !== undefined ? { stream_index: Number(sIdx) } : {};
+  const r = await api(`/api/translate/movie/${id}`, { method: 'POST', body: JSON.stringify(body) });
+  toast(r.already_queued ? 'Ya estaba en cola' : 'Película añadida a la cola');
+  loadStatus(); loadLibrary(false);
+}
+
+async function retryJob(id) {
+  await api(`/api/jobs/${id}/retry`, { method: 'POST' });
+  toast('Trabajo reencolado');
+  loadJobs(); loadStatus();
+}
+
+async function clearQueue() {
+  const r = await api('/api/queue/clear', { method: 'POST' });
+  const retained = r.retained ? ` · ${r.retained} con progreso conservado` : '';
+  toast(`${r.cleared} pendientes retirados${retained}`);
+  loadStatus(); loadJobs(); loadLibrary(false);
+}
+
+function statusPill(st) {
+  const map = {
+    missing: ['Falta sub', 'pill-miss'],
+    done: ['Listo', 'pill-done'],
+    queued: ['En cola', 'pill-work'],
+    extracting: ['Extrayendo', 'pill-work'],
+    translating: ['Traduciendo', 'pill-work'],
+    failed: ['Error', 'pill-err'],
+    no_en: ['Sin pista', 'pill-muted'],
+  };
+  const [lbl, cls] = map[st] || [st, 'pill-muted'];
+  return `<span class="pill ${cls}">${escapeHtml(lbl)}</span>`;
+}
+
+function trackSelectHtml(key, tracks, bestIdx, hasExtEn) {
+  if (hasExtEn) return `<span class="pill pill-muted">Externo .en</span>`;
+  if (!tracks || !tracks.length) return '';
+  const selected = Number(state.selectedTracks[key]);
+  const available = tracks.some(t => t.index === selected);
+  const cur = available ? selected : bestIdx;
+  if (!available) delete state.selectedTracks[key];
+  return `<select class="track-sel" aria-label="Pista de subtítulos" onchange="state.selectedTracks['${key}']=this.value">` +
+    tracks.map(t => {
+      const lang = (t.source_lang || t.lang || 'en').toUpperCase();
+      const codec = (t.codec || '').toUpperCase();
+      const count = t.dialogue_lines;
+      const estimate = Number.isSafeInteger(count) && count > 0 ? ` · ${countFormat.format(count)} líneas` : '';
+      const label = `#${t.index} [${lang}] ${codec} ${t.title || '(sin título)'}${estimate}`;
+      return `<option value="${t.index}" ${t.index === cur ? 'selected' : ''}>${escapeHtml(label)}</option>`;
+    }).join('') + `</select>`;
+}
+
+function renderShows(list) {
+  const q = document.getElementById('inpSearch').value.trim().toLowerCase();
+  const onlyMiss = document.getElementById('chkOnlyMissing').checked;
+  const filtered = list.filter(sh => (!q || sh.title.toLowerCase().includes(q)) && (!onlyMiss || sh.missing > 0));
+  if (!filtered.length) return `<div class="empty">No hay elementos pendientes aquí 🎉</div>`;
+  return filtered.map(sh => {
+    const open = !!state.openShows[sh.id];
+    const badge = sh.missing > 0
+      ? `<span class="pill pill-miss">Faltan ${sh.missing} / ${sh.total}</span>`
+      : `<span class="pill pill-done">Completa (${sh.total})</span>`;
+    let body = '';
+    if (open) {
+      body = sh.seasons.map(se => {
+        if (onlyMiss && se.missing === 0) return '';
+        const eps = se.episodes.filter(ep => !onlyMiss || ep.status !== 'done');
+        return `<div class="season-block">
+          <div class="season-head">
+            <div><strong>Temporada ${se.season_number}</strong> <span class="pill ${se.missing ? 'pill-miss' : 'pill-done'}">${se.missing ? `Faltan ${se.missing}` : 'Completa'}</span></div>
+            ${se.missing > 0 ? `<button class="btn btn-sm" onclick="translateSeason(${sh.id}, ${se.season_number})">Traducir Temporada (${se.missing})</button>` : ''}
+          </div>
+          ${eps.map(ep => `<div class="ep-row">
+            <div class="ep-info">
+              <span class="ep-num">E${String(ep.episode_number).padStart(2,'0')}</span>
+              <span>${escapeHtml(ep.title)}</span>
+              ${statusPill(ep.status)}
+            </div>
+            <div class="ep-actions">
+              ${ep.status === 'missing' ? trackSelectHtml('ep_' + ep.id, ep.tracks, ep.best_en_index, ep.has_external_en) : ''}
+              ${ep.status === 'missing' ? `<button class="btn btn-sm" onclick="translateEp(${ep.id})">Traducir</button>` : ''}
+            </div>
+          </div>`).join('')}
+        </div>`;
+      }).join('');
+    }
+    return `<div class="card">
+      <div class="show-head" onclick="state.openShows[${sh.id}]=!state.openShows[${sh.id}];render()">
+        <div class="show-title">${open ? '▾' : '▸'} ${escapeHtml(sh.title)} ${badge}</div>
+        <div onclick="event.stopPropagation()">
+          ${sh.missing > 0 ? `<button class="btn btn-ghost btn-sm" onclick="translateShow(${sh.id})">Traducir toda (${sh.missing})</button>` : ''}
+        </div>
+      </div>
+      ${body}
+    </div>`;
+  }).join('');
+}
+
+function renderMovies(list) {
+  const q = document.getElementById('inpSearch').value.trim().toLowerCase();
+  const onlyMiss = document.getElementById('chkOnlyMissing').checked;
+  const filtered = list.filter(mv => (!q || mv.title.toLowerCase().includes(q)) && (!onlyMiss || mv.status !== 'done'));
+  if (!filtered.length) return `<div class="empty">Todas las películas están listas 🎉</div>`;
+  return filtered.map(mv => `<div class="ep-row">
+    <div class="ep-info"><strong>${escapeHtml(mv.title)}</strong> ${statusPill(mv.status)}</div>
+    <div class="ep-actions">
+      ${mv.status === 'missing' ? trackSelectHtml('mv_' + mv.id, mv.tracks, mv.best_en_index, mv.has_external_en) : ''}
+      ${mv.status === 'missing' ? `<button class="btn btn-sm" onclick="translateMovie(${mv.id})">Traducir</button>` : ''}
+    </div>
+  </div>`).join('');
+}
+
+function renderJobs() {
+  const header = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;flex-wrap:wrap">
+    <span style="color:var(--muted)">Últimos trabajos (cola secuencial · checkpoint automático por lote)</span>
+    <button class="btn btn-danger btn-sm" onclick="clearQueue()">Vaciar cola pendiente</button>
+  </div>`;
+  if (!state.jobs.length) return header + `<div class="empty">Sin trabajos registrados aún.</div>`;
+  return header + state.jobs.map(j => {
+    const meta = [];
+    if (j.model) meta.push(j.model);
+    if (j.duration_sec > 0) meta.push(`${j.duration_sec}s`);
+    if (j.retries > 0) meta.push(`${j.retries} reint.`);
+    if (j.has_checkpoint) meta.push('checkpoint');
+    return `<div class="ep-row">
+      <div class="ep-info">
+        <strong>${escapeHtml(j.title)}</strong> ${statusPill(j.status)}
+        <span style="color:var(--muted);font-size:12px">${escapeHtml(j.message)}</span>
+        ${meta.length ? `<span class="pill pill-muted">${escapeHtml(meta.join(' · '))}</span>` : ''}
+      </div>
+      <div class="ep-actions">
+        <span style="color:var(--muted);font-size:11px">${escapeHtml(j.updated_at)}</span>
+        ${j.status === 'failed' ? `<button class="btn btn-ghost btn-sm" onclick="retryJob(${j.id})">Reintentar</button>` : ''}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function buildDailySvgChart(series) {
+  const w = 780, h = 210, padL = 36, padR = 12, padT = 18, padB = 34;
+  const chartW = w - padL - padR, chartH = h - padT - padB;
+  const maxFiles = Math.max(1, ...series.map(d => d.files));
+  const step = chartW / Math.max(1, series.length);
+  const barW = Math.max(4, step * 0.62);
+  const labelEvery = series.length > 16 ? 5 : 2;
+
+  const gridLines = [0, 0.5, 1].map(frac => {
+    const y = padT + chartH * (1 - frac);
+    const val = Math.round(maxFiles * frac);
+    return `<line x1="${padL}" y1="${y}" x2="${w - padR}" y2="${y}" stroke="#2e2e2e" stroke-dasharray="3 3" />` +
+      `<text x="${padL - 6}" y="${y + 4}" text-anchor="end" font-size="10" fill="#9e9e9e">${val}</text>`;
+  }).join('');
+
+  const bars = series.map((d, i) => {
+    const x = padL + i * step + (step - barW) / 2;
+    const bh = (d.files / maxFiles) * chartH;
+    const y = padT + chartH - bh;
+    const lbl = i % labelEvery === 0 || i === series.length - 1
+      ? `<text x="${x + barW / 2}" y="${h - 12}" text-anchor="middle" font-size="10" fill="#9e9e9e">${escapeHtml(d.day.slice(5))}</text>`
+      : '';
+    return `<g>
+      <title>${escapeHtml(d.day)}: ${d.files} archivos · ${countFormat.format(d.lines)} líneas · ${d.api_calls} llamadas API</title>
+      <rect x="${x}" y="${bh > 0 ? y : padT + chartH - 1}" width="${barW}" height="${bh > 0 ? bh : 1}" rx="3" fill="${d.files > 0 ? '#03a9f4' : '#2c2c2c'}" />
+      ${lbl}
+    </g>`;
+  }).join('');
+
+  return `<svg viewBox="0 0 ${w} ${h}" style="width:100%;max-width:${w}px;height:auto;display:block">${gridLines}${bars}</svg>`;
+}
+
+function renderStats() {
+  if (!state.stats) return `<div class="empty">Cargando estadísticas...</div>`;
+  const t = state.stats.totals || {};
+  const cats = state.stats.by_category || {};
+  const totalCat = Math.max(1, Object.values(cats).reduce((a, b) => a + b, 0));
+  const models = state.stats.by_model || [];
+  const totalModels = Math.max(1, models.reduce((a, m) => a + m.count, 0));
+
+  const dayBtns = [7, 14, 30, 60].map(d =>
+    `<button class="btn btn-sm ${state.statsDays === d ? '' : 'btn-ghost'}" onclick="loadStats(${d})">${d}d</button>`
+  ).join(' ');
+
+  return `
+    <div class="kpi-grid">
+      <div class="kpi"><div class="lbl">Archivos traducidos</div><div class="val">${countFormat.format(t.files || 0)}</div><div class="sub">Hoy: ${state.stats.today || 0}</div></div>
+      <div class="kpi"><div class="lbl">Líneas traducidas</div><div class="val">${countFormat.format(t.lines || 0)}</div><div class="sub">${countFormat.format(t.chars || 0)} caracteres</div></div>
+      <div class="kpi"><div class="lbl">Episodios / Películas</div><div class="val">${countFormat.format(t.episodes || 0)} / ${countFormat.format(t.movies || 0)}</div><div class="sub">Histórico acumulado</div></div>
+      <div class="kpi"><div class="lbl">Llamadas / Reintentos</div><div class="val">${countFormat.format(t.api_calls || 0)}</div><div class="sub">${countFormat.format(t.retries || 0)} reintentos (Gemini directo)</div></div>
+    </div>
+
+    <div class="card card-pad">
+      <h3><span>Actividad diaria (archivos traducidos)</span><span style="display:flex;gap:6px">${dayBtns}</span></h3>
+      <div class="chart-wrap">${buildDailySvgChart(state.stats.series || [])}</div>
+    </div>
+
+    <div class="two-col">
+      <div class="card card-pad">
+        <h3>Por categoría</h3>
+        ${Object.keys(cats).length ? Object.entries(cats).map(([k, v]) => `
+          <div class="bar-row">
+            <span style="min-width:74px;text-transform:capitalize">${escapeHtml(k)}</span>
+            <div class="bar-track"><div class="bar-fill" style="width:${Math.round((v / totalCat) * 100)}%"></div></div>
+            <span style="min-width:34px;text-align:right">${v}</span>
+          </div>`).join('') : '<div class="hint">Sin datos todavía</div>'}
+      </div>
+      <div class="card card-pad">
+        <h3>Por modelo</h3>
+        ${models.length ? models.map(m => `
+          <div class="bar-row">
+            <span style="min-width:140px">${escapeHtml(m.model)}</span>
+            <div class="bar-track"><div class="bar-fill" style="width:${Math.round((m.count / totalModels) * 100)}%;background:var(--green)"></div></div>
+            <span style="min-width:34px;text-align:right">${m.count}</span>
+          </div>`).join('') : '<div class="hint">Sin datos todavía</div>'}
+      </div>
+    </div>`;
+}
+
+function keyBadge(hasKey, src) {
+  if (!hasKey) return `<span class="pill pill-miss">Sin configurar</span>`;
+  return `<span class="pill pill-done">Configurada (${escapeHtml(src)})</span>`;
+}
+
+function renderSettings() {
+  const s = state.settings;
+  if (!s) return `<div class="empty">Cargando configuración...</div>`;
+  return `
+    <div class="card card-pad">
+      <h3><span>🤖 Google Gemini (Traducción directa)</span>${keyBadge(s.has_gemini_api_key, s.gemini_api_key_source)}</h3>
+      <div class="form-grid">
+        <div class="field">
+          <label>API Key de Gemini</label>
+          <div class="field-row">
+            <input type="password" id="cfg_gemini_api_key" placeholder="${s.has_gemini_api_key ? '•••••••• (dejar vacío para conservar)' : 'Pega tu API key'}" autocomplete="new-password" />
+            <button class="btn btn-ghost btn-sm" onclick="testConn('gemini')">Probar</button>
+          </div>
+          <span class="hint">Nunca se muestra ni se devuelve al navegador.</span>
+        </div>
+        <div class="field">
+          <label>Modelo</label>
+          <input type="text" id="cfg_gemini_model" value="${escapeHtml(s.gemini_model)}" />
+        </div>
+        <div class="field">
+          <label>Idioma destino (BCP-47)</label>
+          <input type="text" id="cfg_target_lang" value="${escapeHtml(s.target_lang)}" />
+        </div>
+        <div class="field">
+          <label>Tamaño de lote (batch)</label>
+          <input type="number" id="cfg_max_batch_size" min="1" max="100" value="${s.max_batch_size}" />
+        </div>
+        <div class="field">
+          <label>Contexto antes / después</label>
+          <div class="field-row">
+            <input type="number" id="cfg_ai_context_before" min="0" max="10" value="${s.ai_context_before}" title="Líneas antes" />
+            <input type="number" id="cfg_ai_context_after" min="0" max="10" value="${s.ai_context_after}" title="Líneas después" />
+          </div>
+        </div>
+        <div class="field">
+          <label>Temperatura</label>
+          <input type="number" id="cfg_ai_temperature" min="0" max="1.5" step="0.05" value="${s.ai_temperature}" />
+        </div>
+        <div class="field">
+          <label>Reintentos / Delay (s) / Multiplicador</label>
+          <div class="field-row">
+            <input type="number" id="cfg_max_retries" min="0" max="5" value="${s.max_retries}" title="Max reintentos" />
+            <input type="number" id="cfg_retry_delay" min="1" max="300" value="${s.retry_delay}" title="Delay inicial (s)" />
+            <input type="number" id="cfg_retry_delay_multiplier" min="1" max="5" value="${s.retry_delay_multiplier}" title="Multiplicador" />
+          </div>
+        </div>
+        <div class="field">
+          <label>Timeout HTTP (seg)</label>
+          <input type="number" id="cfg_request_timeout" min="15" max="600" value="${s.request_timeout}" />
+        </div>
+      </div>
+      <div class="ctrl-group" style="margin-top:10px">
+        <label class="toggle-lbl"><input type="checkbox" id="cfg_ai_context_use_translated" ${s.ai_context_use_translated ? 'checked' : ''} /> Usar líneas ya traducidas como contexto previo</label>
+        <label class="toggle-lbl"><input type="checkbox" id="cfg_preserve_line_breaks" ${s.preserve_line_breaks ? 'checked' : ''} /> Preservar saltos de línea (<code>\\N</code> / multilínea)</label>
+      </div>
+      <div class="field" style="margin-top:12px">
+        <label>Prompt del sistema (placeholders: <code>{sourceLanguage}</code>, <code>{targetLanguage}</code>)</label>
+        <textarea id="cfg_ai_prompt">${escapeHtml(s.ai_prompt)}</textarea>
+      </div>
+    </div>
+
+    <div class="card card-pad">
+      <h3><span>📡 Catálogo: Sonarr y Radarr</span><span class="hint">Si no los configuras, usa escaneo de carpetas</span></h3>
+      <div class="form-grid" style="margin-bottom:12px">
+        <div class="field">
+          <label>Origen del catálogo</label>
+          <select id="cfg_catalog_backend">
+            <option value="auto" ${s.catalog_backend === 'auto' ? 'selected' : ''}>Automático (Sonarr/Radarr o carpetas)</option>
+            <option value="arr" ${s.catalog_backend === 'arr' ? 'selected' : ''}>Solo Sonarr / Radarr API</option>
+            <option value="fs" ${s.catalog_backend === 'fs' ? 'selected' : ''}>Solo escaneo de carpetas</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Ruta raíz de medios en el contenedor</label>
+          <input type="text" id="cfg_media_root" value="${escapeHtml(s.media_root)}" />
+        </div>
+        <div class="field">
+          <label>Palabras clave para detectar Anime (separadas por coma)</label>
+          <input type="text" id="cfg_anime_path_keywords" value="${escapeHtml(s.anime_path_keywords)}" />
+        </div>
+      </div>
+
+      <div class="two-col">
+        <div style="background:#171717;border:1px solid var(--border);border-radius:10px;padding:12px">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+            <strong>Sonarr (Anime / Series)</strong>${keyBadge(s.has_sonarr_api_key, s.sonarr_api_key_source)}
+          </div>
+          <div class="field" style="margin-bottom:8px">
+            <label>URL de Sonarr</label>
+            <input type="text" id="cfg_sonarr_url" value="${escapeHtml(s.sonarr_url)}" placeholder="http://sonarr:8989" />
+          </div>
+          <div class="field" style="margin-bottom:8px">
+            <label>API Key de Sonarr</label>
+            <div class="field-row">
+              <input type="password" id="cfg_sonarr_api_key" placeholder="${s.has_sonarr_api_key ? '•••••••• (dejar vacío para conservar)' : 'API key'}" autocomplete="new-password" />
+              <button class="btn btn-ghost btn-sm" onclick="testConn('sonarr')">Probar</button>
+            </div>
+          </div>
+          <div class="field">
+            <label>Prefijo de ruta remoto (opcional)</label>
+            <input type="text" id="cfg_sonarr_path_from" value="${escapeHtml(s.sonarr_path_from)}" placeholder="/tv" />
+            <span class="hint">Si Sonarr usa otra ruta que el contenedor, se remapea a la ruta raíz.</span>
+          </div>
+        </div>
+
+        <div style="background:#171717;border:1px solid var(--border);border-radius:10px;padding:12px">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+            <strong>Radarr (Películas)</strong>${keyBadge(s.has_radarr_api_key, s.radarr_api_key_source)}
+          </div>
+          <div class="field" style="margin-bottom:8px">
+            <label>URL de Radarr</label>
+            <input type="text" id="cfg_radarr_url" value="${escapeHtml(s.radarr_url)}" placeholder="http://radarr:7878" />
+          </div>
+          <div class="field" style="margin-bottom:8px">
+            <label>API Key de Radarr</label>
+            <div class="field-row">
+              <input type="password" id="cfg_radarr_api_key" placeholder="${s.has_radarr_api_key ? '•••••••• (dejar vacío para conservar)' : 'API key'}" autocomplete="new-password" />
+              <button class="btn btn-ghost btn-sm" onclick="testConn('radarr')">Probar</button>
+            </div>
+          </div>
+          <div class="field">
+            <label>Prefijo de ruta remoto (opcional)</label>
+            <input type="text" id="cfg_radarr_path_from" value="${escapeHtml(s.radarr_path_from)}" placeholder="/movies" />
+            <span class="hint">Si Radarr usa otra ruta que el contenedor, se remapea a la ruta raíz.</span>
+          </div>
+        </div>
+      </div>
+
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px">
+        <button class="btn" onclick="saveFullSettings()">💾 Guardar configuración</button>
+      </div>
+    </div>`;
+}
+
+function numVal(id, fallback, isFloat = false) {
+  const raw = document.getElementById(id).value;
+  const n = isFloat ? parseFloat(raw) : parseInt(raw, 10);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+async function saveFullSettings() {
+  const payload = {
+    gemini_model: document.getElementById('cfg_gemini_model').value.trim(),
+    target_lang: document.getElementById('cfg_target_lang').value.trim(),
+    max_batch_size: numVal('cfg_max_batch_size', 20),
+    ai_context_before: numVal('cfg_ai_context_before', 3),
+    ai_context_after: numVal('cfg_ai_context_after', 3),
+    ai_temperature: numVal('cfg_ai_temperature', 0.2, true),
+    max_retries: numVal('cfg_max_retries', 2),
+    retry_delay: numVal('cfg_retry_delay', 25),
+    retry_delay_multiplier: numVal('cfg_retry_delay_multiplier', 2),
+    request_timeout: numVal('cfg_request_timeout', 300),
+    ai_context_use_translated: document.getElementById('cfg_ai_context_use_translated').checked,
+    preserve_line_breaks: document.getElementById('cfg_preserve_line_breaks').checked,
+    ai_prompt: document.getElementById('cfg_ai_prompt').value,
+    catalog_backend: document.getElementById('cfg_catalog_backend').value,
+    media_root: document.getElementById('cfg_media_root').value.trim(),
+    anime_path_keywords: document.getElementById('cfg_anime_path_keywords').value.trim(),
+    sonarr_url: document.getElementById('cfg_sonarr_url').value.trim(),
+    sonarr_path_from: document.getElementById('cfg_sonarr_path_from').value.trim(),
+    radarr_url: document.getElementById('cfg_radarr_url').value.trim(),
+    radarr_path_from: document.getElementById('cfg_radarr_path_from').value.trim(),
+  };
+  const gKey = document.getElementById('cfg_gemini_api_key').value.trim();
+  const sKey = document.getElementById('cfg_sonarr_api_key').value.trim();
+  const rKey = document.getElementById('cfg_radarr_api_key').value.trim();
+  if (gKey) payload.gemini_api_key = gKey;
+  if (sKey) payload.sonarr_api_key = sKey;
+  if (rKey) payload.radarr_api_key = rKey;
+
+  const r = await api('/api/settings', { method: 'POST', body: JSON.stringify(payload) });
+  state.settings = r.settings;
+  toast('Configuración guardada');
+  render();
+  loadStatus();
+}
+
+async function testConn(kind) {
+  let body = {};
+  if (kind === 'gemini') {
+    body = {
+      api_key: document.getElementById('cfg_gemini_api_key').value.trim() || undefined,
+      model: document.getElementById('cfg_gemini_model').value.trim() || undefined,
+    };
+  } else {
+    body = {
+      url: document.getElementById(`cfg_${kind}_url`).value.trim() || undefined,
+      api_key: document.getElementById(`cfg_${kind}_api_key`).value.trim() || undefined,
+    };
+  }
+  try {
+    const r = await api(`/api/settings/test/${kind}`, { method: 'POST', body: JSON.stringify(body) });
+    if (kind === 'gemini') toast(`✅ Gemini conectado (${r.model})`);
+    else toast(`✅ ${r.app} conectado (v${r.version})`);
+  } catch (err) {
+    toast(`❌ Error ${kind}: ${err.message}`);
+  }
+}
+
+function render() {
+  const el = document.getElementById('content');
+  if (state.tab === 'jobs') { el.innerHTML = renderJobs(); return; }
+  if (state.tab === 'stats') { el.innerHTML = renderStats(); return; }
+  if (state.tab === 'settings') { el.innerHTML = renderSettings(); return; }
+  if (!state.lib) {
+    el.innerHTML = libraryError
+      ? '<div class="empty">Biblioteca temporalmente no disponible. Reintentando…</div>'
+      : '<div class="empty">Cargando...</div>';
+    return;
+  }
+  if (state.tab === 'anime') el.innerHTML = renderShows(state.lib.anime);
+  else if (state.tab === 'series') el.innerHTML = renderShows(state.lib.series);
+  else if (state.tab === 'movies') el.innerHTML = renderMovies(state.lib.movies);
+}
+
+async function refresh() {
+  try {
+    const status = await loadStatus();
+    const next = [status.pending_total, status.queue_size, status.translated_today].join('/');
+    if (state.tab === 'jobs') await loadJobs();
+    else if (['anime', 'series', 'movies'].includes(state.tab) && (!state.lib || next !== libraryState)) {
+      await loadLibrary(false);
+      libraryState = next;
+    }
+  } catch (error) {
+    if (!state.lib) {
+      libraryError = true;
+      render();
+    }
+  } finally {
+    setTimeout(refresh, 5000);
+  }
+}
+
+window.addEventListener('unhandledrejection', event => {
+  toast(event.reason?.message || 'No se pudo completar la solicitud');
+});
+refresh();
+</script>
+</body>
+</html>
