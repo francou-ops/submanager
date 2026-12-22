@@ -158,19 +158,28 @@
   .progress-popup {
     position: fixed; bottom: 16px; left: 16px; width: min(440px, calc(100vw - 32px));
     background: var(--card); color: var(--text); border: 1px solid var(--accent);
-    border-radius: 12px; padding: 12px 14px; box-shadow: 0 10px 30px rgba(0,0,0,.6);
-    z-index: 998; display: none;
+    border-radius: 14px; padding: 12px 14px; box-shadow: 0 12px 34px rgba(0,0,0,.65);
+    z-index: 998; display: none; cursor: pointer;
+    transition: width .38s cubic-bezier(.22,1,.36,1), border-radius .38s cubic-bezier(.22,1,.36,1), box-shadow .3s ease;
   }
+  .progress-popup.expanded { width: min(680px, calc(100vw - 32px)); border-radius: 18px; }
   .progress-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; font-size: 13px; }
   .progress-bar-bg { width: 100%; height: 8px; background: var(--card2); border-radius: 99px; overflow: hidden; margin-bottom: 8px; }
   .progress-bar-fill { height: 100%; background: var(--accent); width: 0%; transition: width .4s ease; }
   .progress-preview {
-    background: #141414; border: 1px solid var(--border); border-radius: 8px;
+    background: #141414; border: 1px solid var(--border); border-radius: 10px;
     padding: 7px 9px; font-size: 11px; line-height: 1.4; color: var(--muted);
-    max-height: 76px; overflow: hidden;
+    max-height: 60px; overflow: hidden;
+    transition: max-height .42s cubic-bezier(.22,1,.36,1), opacity .25s ease;
   }
-  .progress-preview div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .progress-popup.expanded .progress-preview { max-height: 360px; overflow-y: auto; }
+  .progress-preview .p-single div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .progress-preview strong { color: var(--text); }
+  .pp-list { display: none; flex-direction: column; gap: 6px; }
+  .progress-popup.expanded .pp-list { display: flex; }
+  .progress-popup.expanded .p-single { display: none; }
+  .pp-row { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; }
+  .pp-row .pp-id { color: var(--accent); font-weight: 700; margin-right: 6px; }
 </style>
 </head>
 <body>
@@ -237,19 +246,22 @@
 
   <div id="content"><div class="empty">Cargando biblioteca...</div></div>
 </div>
-<div class="progress-popup" id="progressPopup">
+<div class="progress-popup" id="progressPopup" onclick="togglePpExpand()">
   <div class="progress-head">
     <strong id="ppTitle">Traduciendo…</strong>
     <span style="display:flex;align-items:center;gap:6px">
       <span class="pill pill-work" id="ppPct">0%</span>
-      <button class="btn btn-ghost btn-sm" style="padding:2px 6px" onclick="ppMin=!ppMin;document.getElementById('ppBody').style.display=ppMin?'none':'block'">—</button>
+      <button class="btn btn-ghost btn-sm" style="padding:2px 6px" onclick="event.stopPropagation();ppMin=!ppMin;document.getElementById('ppBody').style.display=ppMin?'none':'block'">—</button>
     </span>
   </div>
   <div id="ppBody">
     <div class="progress-bar-bg"><div class="progress-bar-fill" id="ppFill"></div></div>
     <div class="progress-preview" id="ppPreview" style="display:none">
-      <div><strong>Origen:</strong> <span id="ppSrc"></span></div>
-      <div><strong>Salida:</strong> <span id="ppTr"></span></div>
+      <div class="p-single">
+        <div><strong>Origen:</strong> <span id="ppSrc"></span></div>
+        <div><strong>Salida:</strong> <span id="ppTr"></span></div>
+      </div>
+      <div class="pp-list" id="ppList"></div>
     </div>
   </div>
 </div>
@@ -269,6 +281,11 @@ let state = {
 let libraryError = false;
 let libraryState = '';
 let ppMin = false;
+let ppExpanded = false;
+function togglePpExpand() {
+  ppExpanded = !ppExpanded;
+  document.getElementById('progressPopup').classList.toggle('expanded', ppExpanded);
+}
 const countFormat = new Intl.NumberFormat('es-CL');
 const htmlEntities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 
@@ -345,6 +362,10 @@ async function loadStatus() {
       prev.style.display = 'block';
       document.getElementById('ppSrc').textContent = prog.last_source || '';
       document.getElementById('ppTr').textContent = prog.last_target || '';
+      const list = Array.isArray(prog.recent) ? prog.recent : [];
+      document.getElementById('ppList').innerHTML = list.map(it =>
+        `<div class="pp-row"><div><span class="pp-id">#${it.id}</span><strong>${escapeHtml(it.source)}</strong></div><div>${escapeHtml(it.target)}</div></div>`
+      ).join('');
     } else {
       prev.style.display = 'none';
     }

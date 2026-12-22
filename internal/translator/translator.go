@@ -52,6 +52,12 @@ type Result struct {
 	Batches         int
 }
 
+type LinePreview struct {
+	ID     int    `json:"id"`
+	Source string `json:"source"`
+	Target string `json:"target"`
+}
+
 type QuotaError struct {
 	Message    string
 	IsDaily    bool
@@ -377,7 +383,7 @@ func callLibreTranslate(ctx context.Context, cli *http.Client, cfg Config, items
 	return res, nil
 }
 
-func TranslateFile(ctx context.Context, srcPath, dstPath, sourceLang string, cfg Config, dataDir string, jobID int64, onProgress func(done, total int, lastSrc, lastTr string)) (*Result, error) {
+func TranslateFile(ctx context.Context, srcPath, dstPath, sourceLang string, cfg Config, dataDir string, jobID int64, onProgress func(done, total int, lastSrc, lastTr string, batch []LinePreview)) (*Result, error) {
 	if !cfg.HasKey() {
 		return nil, errors.New("falta configurar el proveedor de traducción en Configuración")
 	}
@@ -405,7 +411,7 @@ func TranslateFile(ctx context.Context, srcPath, dstPath, sourceLang string, cfg
 	cli := &http.Client{Timeout: timeout}
 	stats := &Result{TotalLines: total, Model: cfg.ActiveModel()}
 	if onProgress != nil {
-		onProgress(len(tr), total, "", "")
+		onProgress(len(tr), total, "", "", nil)
 	}
 
 	var runChunk func(chunk []ass.Entry) error
@@ -494,12 +500,16 @@ func TranslateFile(ctx context.Context, srcPath, dstPath, sourceLang string, cfg
 		SaveCheckpoint(dataDir, jobID, parsed.RawSHA, tr)
 		if onProgress != nil {
 			var ls, lt string
+			previews := make([]LinePreview, 0, len(chunk))
+			for _, ce := range chunk {
+				previews = append(previews, LinePreview{ID: ce.ID, Source: ce.Text, Target: resolved[ce.ID]})
+			}
 			if len(chunk) > 0 {
 				lastEntry := chunk[len(chunk)-1]
 				ls = lastEntry.Text
 				lt = resolved[lastEntry.ID]
 			}
-			onProgress(len(tr), total, ls, lt)
+			onProgress(len(tr), total, ls, lt, previews)
 		}
 		return nil
 	}
