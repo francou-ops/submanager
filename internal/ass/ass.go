@@ -17,7 +17,7 @@ var (
 	PlaceholderRe    = regexp.MustCompile(`⟦(?:T\d+|NL|nl|SP)⟧`)
 	TagTokenRe       = regexp.MustCompile(`⟦T\d+⟧`)
 	LeadingAssTagsRe = regexp.MustCompile(`^((?:\{[^}]*\})+)`)
-	OpEdKaraRe       = regexp.MustCompile(`(?i)(^|[^a-z])(op|ed|opening|ending|romaji|kanji|kara|karaoke|credit|credits|staff|logo|eyecatch)([^a-z]|$)`)
+	OpEdKaraRe       = regexp.MustCompile(`(?i)(^|[^a-z])(op|ed|opening|ending|romaji|kanji|kara|karaoke|lyric|lyrics|credit|credits|staff|logo|eyecatch)([^a-z]|$)`)
 	VectorDrawRe     = regexp.MustCompile(`(?i)\\p[1-9]\b`)
 	FxTagRe          = regexp.MustCompile(`(?i)\\(pos|move|org|clip|iclip|frz|fscx|fscy|fad|k|kf|ko)\b`)
 	StrayArtifactRe  = regexp.MustCompile(`([?!])[a-z](\s*(?:\\N|$))`)
