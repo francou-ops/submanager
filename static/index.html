@@ -608,8 +608,30 @@ function renderSettings() {
   if (!s) return `<div class="empty">Cargando configuración...</div>`;
   return `
     <div class="card card-pad">
-      <h3><span>🤖 Google Gemini (Traducción directa)</span>${keyBadge(s.has_gemini_api_key, s.gemini_api_key_source)}</h3>
-      <div class="form-grid">
+      <h3><span>🤖 Proveedor de traducción</span>${keyBadge(
+        s.translation_provider === 'openai' ? (s.has_openai_api_key && !!s.openai_base_url) :
+        s.translation_provider === 'libretranslate' ? !!s.libretranslate_url :
+        s.has_gemini_api_key,
+        s.translation_provider === 'openai' ? s.openai_api_key_source :
+        s.translation_provider === 'libretranslate' ? 'url' :
+        s.gemini_api_key_source
+      )}</h3>
+      <div class="form-grid" style="margin-bottom:12px">
+        <div class="field">
+          <label>Proveedor activo</label>
+          <select id="cfg_translation_provider" onchange="state.settings.translation_provider=this.value;render()">
+            <option value="gemini" ${s.translation_provider === 'gemini' ? 'selected' : ''}>Google Gemini (directo)</option>
+            <option value="openai" ${s.translation_provider === 'openai' ? 'selected' : ''}>Compatible con OpenAI (OpenAI, Ollama, Groq, OpenRouter…)</option>
+            <option value="libretranslate" ${s.translation_provider === 'libretranslate' ? 'selected' : ''}>LibreTranslate</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Idioma destino (BCP-47)</label>
+          <input type="text" id="cfg_target_lang" value="${escapeHtml(s.target_lang)}" />
+        </div>
+      </div>
+
+      <div style="display:${s.translation_provider === 'gemini' ? 'grid' : 'none'}" class="form-grid">
         <div class="field">
           <label>API Key de Gemini</label>
           <div class="field-row">
@@ -619,13 +641,44 @@ function renderSettings() {
           <span class="hint">Nunca se muestra ni se devuelve al navegador.</span>
         </div>
         <div class="field">
-          <label>Modelo</label>
+          <label>Modelo Gemini</label>
           <input type="text" id="cfg_gemini_model" value="${escapeHtml(s.gemini_model)}" />
         </div>
+      </div>
+
+      <div style="display:${s.translation_provider === 'openai' ? 'grid' : 'none'}" class="form-grid">
         <div class="field">
-          <label>Idioma destino (BCP-47)</label>
-          <input type="text" id="cfg_target_lang" value="${escapeHtml(s.target_lang)}" />
+          <label>Base URL (OpenAI-compatible)</label>
+          <input type="text" id="cfg_openai_base_url" value="${escapeHtml(s.openai_base_url)}" placeholder="https://api.openai.com/v1" />
         </div>
+        <div class="field">
+          <label>API Key</label>
+          <div class="field-row">
+            <input type="password" id="cfg_openai_api_key" placeholder="${s.has_openai_api_key ? '•••••••• (dejar vacío para conservar)' : 'API key'}" autocomplete="new-password" />
+            <button class="btn btn-ghost btn-sm" onclick="testConn('openai')">Probar</button>
+          </div>
+        </div>
+        <div class="field">
+          <label>Modelo</label>
+          <input type="text" id="cfg_openai_model" value="${escapeHtml(s.openai_model)}" placeholder="gpt-4o-mini" />
+        </div>
+      </div>
+
+      <div style="display:${s.translation_provider === 'libretranslate' ? 'grid' : 'none'}" class="form-grid">
+        <div class="field">
+          <label>URL de LibreTranslate</label>
+          <div class="field-row">
+            <input type="text" id="cfg_libretranslate_url" value="${escapeHtml(s.libretranslate_url)}" placeholder="http://libretranslate:5000" />
+            <button class="btn btn-ghost btn-sm" onclick="testConn('libretranslate')">Probar</button>
+          </div>
+        </div>
+        <div class="field">
+          <label>API Key (opcional)</label>
+          <input type="password" id="cfg_libretranslate_api_key" placeholder="${s.has_libretranslate_api_key ? '•••••••• (dejar vacío para conservar)' : 'Opcional'}" autocomplete="new-password" />
+        </div>
+      </div>
+
+      <div class="form-grid" style="margin-top:12px">
         <div class="field">
           <label>Tamaño de lote (batch)</label>
           <input type="number" id="cfg_max_batch_size" min="1" max="100" value="${s.max_batch_size}" />
@@ -745,7 +798,11 @@ function numVal(id, fallback, isFloat = false) {
 
 async function saveFullSettings() {
   const payload = {
+    translation_provider: document.getElementById('cfg_translation_provider').value,
     gemini_model: document.getElementById('cfg_gemini_model').value.trim(),
+    openai_base_url: document.getElementById('cfg_openai_base_url').value.trim(),
+    openai_model: document.getElementById('cfg_openai_model').value.trim(),
+    libretranslate_url: document.getElementById('cfg_libretranslate_url').value.trim(),
     target_lang: document.getElementById('cfg_target_lang').value.trim(),
     max_batch_size: numVal('cfg_max_batch_size', 20),
     ai_context_before: numVal('cfg_ai_context_before', 3),
@@ -767,9 +824,13 @@ async function saveFullSettings() {
     radarr_path_from: document.getElementById('cfg_radarr_path_from').value.trim(),
   };
   const gKey = document.getElementById('cfg_gemini_api_key').value.trim();
+  const oKey = document.getElementById('cfg_openai_api_key').value.trim();
+  const lKey = document.getElementById('cfg_libretranslate_api_key').value.trim();
   const sKey = document.getElementById('cfg_sonarr_api_key').value.trim();
   const rKey = document.getElementById('cfg_radarr_api_key').value.trim();
   if (gKey) payload.gemini_api_key = gKey;
+  if (oKey) payload.openai_api_key = oKey;
+  if (lKey) payload.libretranslate_api_key = lKey;
   if (sKey) payload.sonarr_api_key = sKey;
   if (rKey) payload.radarr_api_key = rKey;
 
@@ -786,6 +847,17 @@ async function testConn(kind) {
     body = {
       api_key: document.getElementById('cfg_gemini_api_key').value.trim() || undefined,
       model: document.getElementById('cfg_gemini_model').value.trim() || undefined,
+    };
+  } else if (kind === 'openai') {
+    body = {
+      url: document.getElementById('cfg_openai_base_url').value.trim() || undefined,
+      api_key: document.getElementById('cfg_openai_api_key').value.trim() || undefined,
+      model: document.getElementById('cfg_openai_model').value.trim() || undefined,
+    };
+  } else if (kind === 'libretranslate') {
+    body = {
+      url: document.getElementById('cfg_libretranslate_url').value.trim() || undefined,
+      api_key: document.getElementById('cfg_libretranslate_api_key').value.trim() || undefined,
     };
   } else {
     body = {
