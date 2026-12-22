@@ -597,7 +597,12 @@ function renderJobs() {
   return header + state.jobs.map(j => {
     const meta = [];
     if (j.model) meta.push(j.model);
-    if (j.duration_sec > 0) meta.push(`${j.duration_sec}s`);
+    if (j.duration_sec > 0) {
+      const secs = Math.round(j.duration_sec);
+      const mins = Math.floor(secs / 60);
+      const rem = secs % 60;
+      meta.push(mins > 0 ? `${mins}m ${rem}s` : `${secs}s`);
+    }
     if (j.retries > 0) meta.push(`${j.retries} reint.`);
     if (j.has_checkpoint) meta.push('checkpoint');
     return `<div class="ep-row">
