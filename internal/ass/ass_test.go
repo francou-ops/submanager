@@ -52,3 +52,16 @@ func TestSRTMultilineCollapse(t *testing.T) {
 		t.Fatalf("got %q err=%v", out, err)
 	}
 }
+
+func TestStrayArtifactCleanup(t *testing.T) {
+	got := StrayArtifactRe.ReplaceAllString(`¿En serio?!x\NBueno.`, "$1$2")
+	want := `¿En serio?!\NBueno.`
+	if got != want {
+		t.Fatalf("got %q want %q", got, want)
+	}
+	got2 := StrayArtifactRe.ReplaceAllString(`¿Qué?a`, "$1$2")
+	want2 := `¿Qué?`
+	if got2 != want2 {
+		t.Fatalf("got %q want %q", got2, want2)
+	}
+}

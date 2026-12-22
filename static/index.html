@@ -426,8 +426,11 @@ function trackSelectHtml(key, tracks, bestIdx, hasExtEn) {
     tracks.map(t => {
       const lang = (t.source_lang || t.lang || 'en').toUpperCase();
       const codec = (t.codec || '').toUpperCase();
-      const count = t.dialogue_lines;
-      const estimate = Number.isSafeInteger(count) && count > 0 ? ` · ${countFormat.format(count)} líneas` : '';
+      const count = Number.isSafeInteger(t.dialogue_lines) && t.dialogue_lines > 0 ? t.dialogue_lines : null;
+      const frames = Number.isSafeInteger(t.frames) && t.frames > 0 ? t.frames : null;
+      const estimate = count !== null
+        ? ` · ${countFormat.format(count)} líneas`
+        : (frames !== null ? ` · ${countFormat.format(frames)} ev.` : '');
       const label = `#${t.index} [${lang}] ${codec} ${t.title || '(sin título)'}${estimate}`;
       return `<option value="${t.index}" ${t.index === cur ? 'selected' : ''}>${escapeHtml(label)}</option>`;
     }).join('') + `</select>`;
