@@ -1,0 +1,29 @@
+services:
+  submanager:
+    image: ghcr.io/francou-ops/submanager:latest
+    container_name: submanager
+    restart: unless-stopped
+    ports:
+      - "9877:9877"
+    environment:
+      - TZ=UTC
+      - DATA_DIR=/app/data
+      - MEDIA_ROOT=/data
+      - TARGET_LANG=es-MX
+      # Optional bootstrap (all values can also be configured in the web UI):
+      # - GEMINI_API_KEY=${GEMINI_API_KEY}
+      # - GEMINI_MODEL=gemini-3.5-flash-lite
+      # - CATALOG_BACKEND=auto
+      # - SONARR_URL=http://sonarr:8989
+      # - SONARR_API_KEY=${SONARR_API_KEY}
+      # - SONARR_PATH_FROM=
+      # - RADARR_URL=http://radarr:7878
+      # - RADARR_API_KEY=${RADARR_API_KEY}
+      # - RADARR_PATH_FROM=
+    volumes:
+      - /path/to/media:/data
+      - ./data:/app/data
+    deploy:
+      resources:
+        limits:
+          memory: 256M

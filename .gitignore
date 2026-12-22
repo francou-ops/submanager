@@ -1,0 +1,16 @@
+.env
+.env.*
+!.env.example
+data/
+*.db
+*.db-wal
+*.db-shm
+*.bak*
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.DS_Store
+._.DS_Store
+*.ass
+*.srt
+*.mkv
