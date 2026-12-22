@@ -21,6 +21,12 @@ var (
 	badTitleRe   = regexp.MustCompile(`(?i)\b(sign|signs|song|songs|s&s|forced|commentary|karaoke|lyric|lyrics|op/ed|oped|credit|credits|title)\b`)
 	penaltyRe    = regexp.MustCompile(`(?i)\b(dub|dubtitle|sdh|cc|hearing|impaired)\b`)
 	goodTitleRe  = regexp.MustCompile(`(?i)\b(full|dialogue|dialog|japanese|jap|main|complete|honorific|normal|standard)\b`)
+	signStyleRe  = regexp.MustCompile(`(?i)(sign|song|op|ed|romaji|kanji|kara|lyric|title|credit|note|caption)`)
+	signTagRe    = regexp.MustCompile(`(?i)\\(pos|move|org|clip|iclip|an8|fad|k|kf|ko)\b`)
+	vecDrawRe    = regexp.MustCompile(`(?i)\\p[1-9]\b`)
+	assTagStrip  = regexp.MustCompile(`\{[^}]*\}`)
+	srtTimeRe    = regexp.MustCompile(`^\d{2}:\d{2}:\d{2},\d{3}\s+-->`)
+	nonWordRe    = regexp.MustCompile(`[^a-záéíóúñçãõâêîôûàèìòùäöüß]+`)
 )
 
 type Track struct {
@@ -75,16 +81,27 @@ func scoreTrack(t Track) int {
 	if t.Comment {
 		score -= 1500
 	}
-	if t.Forced {
-		score -= 1000
-	}
-	if t.Title != "" && badTitleRe.MatchString(t.Title) {
-		score -= 1000
-	}
-	if t.Frames >= 180 {
-		score += 150
-	} else if t.Frames > 0 && t.Frames < 90 {
-		score -= 400
+	if t.DialogueLines != nil {
+		if *t.DialogueLines >= 150 {
+			score += 400
+			if t.Forced {
+				score -= 100
+			}
+		} else if *t.DialogueLines < 80 {
+			score -= 1500
+		}
+	} else {
+		if t.Forced {
+			score -= 1000
+		}
+		if t.Title != "" && badTitleRe.MatchString(t.Title) {
+			score -= 1000
+		}
+		if t.Frames >= 180 {
+			score += 150
+		} else if t.Frames > 0 && t.Frames < 90 {
+			score -= 400
+		}
 	}
 	if t.Title != "" && penaltyRe.MatchString(t.Title) {
 		score -= 200
@@ -161,11 +178,138 @@ func Probe(videoPath, targetLang string) Result {
 		}
 		return res.Tracks[i].Index < res.Tracks[j].Index
 	})
+
+	// If no clear winner (e.g. mistyped fansub titles or non-EN tracks), inspect actual dialogue lines in memory.
+	if len(res.Tracks) > 0 && (res.Tracks[0].Score < 100 || res.Tracks[0].SourceLang != "en") {
+		for i := range res.Tracks {
+			if res.Tracks[i].Comment {
+				continue
+			}
+			lines, detLang := inspectTrackContent(videoPath, res.Tracks[i].Index, res.Tracks[i].Codec, res.Tracks[i].SourceLang)
+			if lines != nil {
+				res.Tracks[i].DialogueLines = lines
+			}
+			if detLang != "" {
+				res.Tracks[i].SourceLang = TrackSourceLang(detLang, res.Tracks[i].Title)
+			}
+			res.Tracks[i].Score = scoreTrack(res.Tracks[i])
+		}
+		sort.Slice(res.Tracks, func(i, j int) bool {
+			if res.Tracks[i].Score != res.Tracks[j].Score {
+				return res.Tracks[i].Score > res.Tracks[j].Score
+			}
+			di, dj := 0, 0
+			if res.Tracks[i].DialogueLines != nil {
+				di = *res.Tracks[i].DialogueLines
+			}
+			if res.Tracks[j].DialogueLines != nil {
+				dj = *res.Tracks[j].DialogueLines
+			}
+			if di != dj {
+				return di > dj
+			}
+			return res.Tracks[i].Index < res.Tracks[j].Index
+		})
+	}
+
 	if len(res.Tracks) > 0 && res.Tracks[0].Score > 0 {
 		idx := res.Tracks[0].Index
 		res.BestEnIndex = &idx
 	}
 	return res
+}
+
+func detectTextLanguage(sample, fallback string) string {
+	if sample == "" {
+		return fallback
+	}
+	kana := 0
+	for _, r := range sample {
+		if r >= 0x3040 && r <= 0x30ff {
+			kana++
+		}
+	}
+	if kana >= 15 {
+		return "ja"
+	}
+	low := " " + nonWordRe.ReplaceAllString(strings.ToLower(sample), " ") + " "
+	words := map[string][]string{
+		"en": {" the ", " you ", " that ", " what ", " this ", " is ", " are ", " have ", " not "},
+		"pt": {" você ", " não ", " está ", " para ", " isso ", " com ", " uma ", " mais ", " aqui "},
+		"fr": {" vous ", " pas ", " est ", " que ", " les ", " des ", " une ", " dans ", " pour "},
+		"it": {" che ", " non ", " sono ", " per ", " questo ", " una ", " cosa ", " sei "},
+		"de": {" ich ", " nicht ", " das ", " ist ", " und ", " sie ", " ein ", " was "},
+	}
+	bestLang, bestScore := fallback, 0
+	for lang, list := range words {
+		score := 0
+		for _, w := range list {
+			score += strings.Count(low, w)
+		}
+		if score > bestScore {
+			bestScore = score
+			bestLang = lang
+		}
+	}
+	if bestScore >= 8 {
+		return bestLang
+	}
+	return fallback
+}
+
+func inspectTrackContent(videoPath string, streamIndex int, codec, fallbackLang string) (*int, string) {
+	fmtName := "srt"
+	if codec == "ass" || codec == "ssa" {
+		fmtName = "ass"
+	}
+	ffmpegMu.Lock()
+	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+	cmd := exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-v", "error", "-i", videoPath,
+		"-map", fmt.Sprintf("0:%d", streamIndex), "-f", fmtName, "pipe:1")
+	out, err := cmd.Output()
+	cancel()
+	ffmpegMu.Unlock()
+	if err != nil {
+		return nil, fallbackLang
+	}
+	lines := strings.Split(string(out), "\n")
+	count := 0
+	var sample []string
+	if fmtName == "ass" {
+		for _, ln := range lines {
+			if !strings.HasPrefix(ln, "Dialogue:") {
+				continue
+			}
+			parts := strings.SplitN(strings.TrimRight(ln, "\r\n"), ",", 10)
+			if len(parts) < 10 {
+				continue
+			}
+			style, rawTxt := parts[3], parts[9]
+			if signStyleRe.MatchString(style) || signTagRe.MatchString(rawTxt) || vecDrawRe.MatchString(rawTxt) {
+				continue
+			}
+			clean := strings.TrimSpace(strings.ReplaceAll(assTagStrip.ReplaceAllString(rawTxt, ""), `\N`, " "))
+			if len(clean) >= 2 {
+				count++
+				if len(sample) < 60 {
+					sample = append(sample, clean)
+				}
+			}
+		}
+	} else {
+		for _, ln := range lines {
+			t := strings.TrimSpace(ln)
+			if srtTimeRe.MatchString(t) {
+				count++
+			} else if t != "" && len(sample) < 60 {
+				if _, numErr := strconv.Atoi(t); numErr != nil {
+					sample = append(sample, t)
+				}
+			}
+		}
+	}
+	det := detectTextLanguage(strings.Join(sample, " "), fallbackLang)
+	return &count, det
 }
 
 func Extract(videoPath string, streamIndex int, outPath string) error {
